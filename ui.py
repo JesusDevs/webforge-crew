@@ -1,7 +1,5 @@
 """
-WebForge-Crew — UI con streaming en tiempo real.
-Muestra cada agente trabajando, la decision del QA y los loops de correccion.
-
+WebForge-Crew — UI profesional con streaming en tiempo real.
 Correr: uv run streamlit run ui.py
 """
 import streamlit as st
@@ -11,361 +9,465 @@ st.set_page_config(
     page_title="WebForge-Crew",
     page_icon="⚡",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-# ── Estilos ──────────────────────────────────────────────────
+# ── CSS ───────────────────────────────────────────────────────
 st.markdown("""
 <style>
-  /* Fondo general */
-  .stApp { background: #0f1117; }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
-  /* Card de agente */
-  .agent-card {
-    border-radius: 12px;
-    padding: 14px 10px;
-    text-align: center;
-    font-size: 13px;
-    font-weight: 600;
-    border: 2px solid transparent;
-    transition: all 0.3s ease;
-    margin-bottom: 4px;
-  }
-  .agent-waiting  { background:#1e2130; color:#555; border-color:#2a2d3e; }
-  .agent-running  { background:#1a2744; color:#4da6ff; border-color:#4da6ff;
-                    box-shadow: 0 0 18px #4da6ff55; animation: pulse 1.2s infinite; }
-  .agent-done     { background:#0d2b1e; color:#4caf7d; border-color:#4caf7d; }
-  .agent-rejected { background:#2b0d0d; color:#ff5252; border-color:#ff5252; }
+html, body, .stApp { background:#0a0c10; font-family:'Inter',sans-serif; }
 
-  @keyframes pulse {
-    0%,100% { box-shadow: 0 0 12px #4da6ff44; }
-    50%      { box-shadow: 0 0 28px #4da6ffaa; }
-  }
+/* Sidebar */
+[data-testid="stSidebar"] { background:#0d0f14; border-right:1px solid #1e2130; }
 
-  /* Burbujas de chat */
-  .bubble {
-    padding: 12px 16px;
-    border-radius: 10px;
-    margin: 8px 0;
-    font-size: 13.5px;
-    line-height: 1.6;
-    border-left: 4px solid transparent;
-  }
-  .bubble-po       { background:#1a1f35; border-color:#7c83fd; }
-  .bubble-ux       { background:#1f1a35; border-color:#c47cfd; }
-  .bubble-techlead { background:#1a2535; border-color:#4da6ff; }
-  .bubble-dev      { background:#1a2b1a; border-color:#4caf7d; }
-  .bubble-qa-ok    { background:#0d2b1e; border-color:#4caf7d; }
-  .bubble-qa-fail  { background:#2b0d0d; border-color:#ff5252; }
-  .bubble-devops   { background:#1f2b1a; border-color:#ffd740; }
+/* Pipeline card en sidebar */
+.pipe-card {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 14px; border-radius:10px; margin:4px 0;
+  border:1px solid transparent; transition:all .3s;
+  font-size:13px; font-weight:500;
+}
+.pipe-waiting  { background:#111420; color:#3a3f55; border-color:#1e2130; }
+.pipe-running  { background:#0d1a33; color:#60a5fa; border-color:#3b82f6;
+                 box-shadow:0 0 16px #3b82f622; animation:glow 1.4s infinite; }
+.pipe-done     { background:#061a11; color:#34d399; border-color:#059669; }
+.pipe-rejected { background:#1a0808; color:#f87171; border-color:#dc2626; }
+.pipe-dot { width:8px;height:8px;border-radius:50%;flex-shrink:0; }
+.dot-waiting  { background:#2a2d40; }
+.dot-running  { background:#3b82f6; animation:glow 1s infinite; }
+.dot-done     { background:#10b981; }
+.dot-rejected { background:#ef4444; }
+@keyframes glow {
+  0%,100% { opacity:.6; } 50% { opacity:1; }
+}
 
-  /* Badge de iteracion */
-  .iter-badge {
-    display:inline-block; background:#ff5252; color:#fff;
-    border-radius:20px; padding:2px 10px; font-size:11px;
-    font-weight:700; margin-left:8px;
-  }
+/* Agent message card */
+.agent-msg {
+  border-radius:12px; padding:18px 20px; margin:12px 0;
+  border:1px solid; position:relative;
+}
+.agent-po       { background:#0d1020; border-color:#4f46e5; }
+.agent-ux       { background:#130d20; border-color:#7c3aed; }
+.agent-tl       { background:#0d1a2e; border-color:#0ea5e9; }
+.agent-dev      { background:#0a1a10; border-color:#059669; }
+.agent-qa-ok    { background:#061610; border-color:#10b981; }
+.agent-qa-fail  { background:#1a0608; border-color:#ef4444; }
+.agent-devops   { background:#161008; border-color:#f59e0b; }
 
-  /* Titulo */
-  .main-title {
-    font-size: 2.4rem; font-weight: 800;
-    background: linear-gradient(135deg, #4da6ff, #c47cfd, #4caf7d);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    margin-bottom: 0;
-  }
-  .sub-title { color: #666; font-size: 0.95rem; margin-top: 4px; }
+.agent-header {
+  display:flex; align-items:center; gap:10px;
+  margin-bottom:14px; padding-bottom:10px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+.agent-name { font-size:14px; font-weight:700; }
+.agent-role { font-size:11px; color:#555; margin-top:1px; }
+.agent-badge {
+  margin-left:auto; font-size:10px; font-weight:700;
+  padding:3px 10px; border-radius:20px;
+}
+.badge-iter { background:#7c3aed22; color:#a78bfa; border:1px solid #7c3aed44; }
+.badge-ok   { background:#05966922; color:#34d399; border:1px solid #05966944; }
+.badge-fail { background:#dc262622; color:#f87171; border:1px solid #dc262644; }
 
-  /* Divider */
-  hr { border-color: #2a2d3e !important; }
+.agent-body { font-size:13.5px; line-height:1.75; color:#c8cdd8; }
+
+/* Feedback box */
+.feedback-box {
+  background:#1a0a0a; border:1px solid #7f1d1d; border-radius:8px;
+  padding:14px 16px; margin:16px 0; font-size:13px; color:#fca5a5;
+}
+.feedback-title { font-weight:700; color:#ef4444; margin-bottom:8px; font-size:12px; }
+
+/* Connector */
+.connector {
+  display:flex; align-items:center; gap:8px;
+  color:#2a2d40; font-size:12px; margin:2px 0 2px 20px;
+}
+.connector-line { flex:1; height:1px; background:#1e2130; }
+
+/* Files tabs */
+.stTabs [data-baseweb="tab"] { font-size:12px; }
+
+/* Title */
+.title-wrap { padding:8px 0 20px; }
+.title-main { font-size:28px; font-weight:800; color:#fff; letter-spacing:-.5px; }
+.title-main span { color:#3b82f6; }
+.title-sub  { font-size:13px; color:#4a5060; margin-top:2px; }
+
+/* Input styling */
+.stTextInput input, .stTextArea textarea {
+  background:#0d0f14 !important;
+  border:1px solid #1e2130 !important;
+  color:#c8cdd8 !important;
+  border-radius:8px !important;
+}
+.stButton button {
+  border-radius:8px !important; font-weight:600 !important;
+}
+
+/* Status bar */
+.status-bar {
+  background:#0d0f14; border:1px solid #1e2130; border-radius:10px;
+  padding:10px 14px; font-size:12px; color:#4a5060; margin-bottom:16px;
+}
+.status-active { color:#60a5fa; font-weight:600; }
 </style>
 """, unsafe_allow_html=True)
 
 
-# ── Configuracion de agentes (orden del pipeline) ────────────
-AGENTS = [
-    ("po",         "📋", "Product Owner"),
-    ("ux",         "🎨", "UX Designer"),
-    ("tech_lead",  "🧠", "Tech Lead"),
-    ("developer",  "💻", "Developer"),
-    ("qa",         "🧪", "QA Engineer"),
-    ("devops",     "🚀", "DevOps"),
+# ── Config agentes ────────────────────────────────────────────
+
+PIPELINE = [
+    ("po",        "📋", "Product Owner",   "Define requisitos y user stories"),
+    ("ux",        "🎨", "UX Designer",     "Paleta, layout, componentes, responsive"),
+    ("tech_lead", "🧠", "Tech Lead",       "Elige el stack tecnológico"),
+    ("developer", "💻", "Developer",       "Escribe el código"),
+    ("qa",        "🧪", "QA Engineer",     "Verifica calidad y aprueba"),
+    ("devops",    "🚀", "DevOps",          "Empaqueta y entrega"),
 ]
 
-DEVELOPER_LABEL = {
-    "react":   "💻 Dev React",
-    "vanilla": "💻 Dev Vanilla",
-    "nextjs":  "💻 Dev Next.js",
+DEV_LABELS = {
+    "react":   ("⚛️",  "Dev React",    "React 18 + TypeScript + Tailwind"),
+    "vanilla": ("💻",  "Dev Vanilla",  "HTML5 + CSS3 + JavaScript"),
+    "nextjs":  ("🔺",  "Dev Next.js",  "Next.js 14 + TypeScript + Tailwind"),
 }
 
-BUBBLE_CLASS = {
-    "po":        "bubble-po",
-    "ux":        "bubble-ux",
-    "tech_lead": "bubble-techlead",
-    "developer_vanilla": "bubble-dev",
-    "developer_react":   "bubble-dev",
-    "developer_nextjs":  "bubble-dev",
-    "qa":        "bubble-qa-ok",
-    "devops":    "bubble-devops",
+MSG_STYLE = {
+    "po":                "agent-po",
+    "ux":                "agent-ux",
+    "tech_lead":         "agent-tl",
+    "developer_vanilla": "agent-dev",
+    "developer_react":   "agent-dev",
+    "developer_nextjs":  "agent-dev",
+    "qa_ok":             "agent-qa-ok",
+    "qa_fail":           "agent-qa-fail",
+    "devops":            "agent-devops",
+}
+
+AGENT_COLORS = {
+    "po": "#4f46e5", "ux": "#7c3aed", "tech_lead": "#0ea5e9",
+    "developer": "#059669", "qa": "#10b981", "devops": "#f59e0b",
 }
 
 
-# ── Helpers de renderizado ───────────────────────────────────
+# ── Session state ─────────────────────────────────────────────
 
-def render_pipeline(statuses: dict, chosen_dev: str = "") -> str:
-    """Genera HTML del pipeline con estados coloreados."""
-    cards = []
-    for key, emoji, label in AGENTS:
-        display = label
-        if key == "developer" and chosen_dev:
-            display = DEVELOPER_LABEL.get(chosen_dev, label)
-            emoji = "⚛️" if chosen_dev == "react" else ("🔺" if chosen_dev == "nextjs" else "💻")
-
-        status = statuses.get(key, "waiting")
-        css = f"agent-{status}"
-        icon = {"waiting": "○", "running": "◉", "done": "✓", "rejected": "✗"}.get(status, "○")
-        cards.append(
-            f'<div class="agent-card {css}">'
-            f'{emoji}<br>{display}<br><span style="font-size:16px">{icon}</span>'
-            f'</div>'
-        )
-
-    # Conectores entre cards
-    cols = "".join(
-        f'<div style="flex:1">{c}</div>'
-        + ('<div style="color:#333;font-size:20px;align-self:center;padding:0 4px">→</div>'
-           if i < len(cards) - 1 else "")
-        for i, c in enumerate(cards)
+def init():
+    defs = dict(
+        running=False, finished=False,
+        statuses={k: "waiting" for k, *_ in PIPELINE},
+        events=[],          # lista de dicts con info de cada evento
+        code_files={},
+        chosen_dev="",
+        iteration=0,
+        current_label="",
     )
-    return f'<div style="display:flex;align-items:stretch;gap:2px;margin:12px 0">{cols}</div>'
+    for k, v in defs.items():
+        st.session_state.setdefault(k, v)
+
+def reset():
+    for k in ["running","finished","statuses","events","code_files","chosen_dev","iteration","current_label"]:
+        st.session_state.pop(k, None)
+    init()
 
 
-def bubble(icon: str, name: str, content: str, css_class: str, iteration: int = 0) -> str:
-    badge = f'<span class="iter-badge">iteración {iteration}</span>' if iteration > 1 else ""
-    short = content[:1800] + ("…" if len(content) > 1800 else "")
-    short = short.replace("<", "&lt;").replace(">", "&gt;")
-    return (
-        f'<div class="bubble {css_class}">'
-        f'<b>{icon} {name}</b>{badge}<br><br>'
-        f'<pre style="white-space:pre-wrap;font-size:12.5px;margin:0">{short}</pre>'
-        f'</div>'
-    )
+# ── Sidebar — pipeline status ─────────────────────────────────
+
+def render_sidebar():
+    with st.sidebar:
+        st.markdown("### ⚡ Pipeline")
+        st.markdown("---")
+
+        for key, emoji, name, desc in PIPELINE:
+            status = st.session_state.statuses.get(key, "waiting")
+
+            # Developer muestra el stack elegido
+            if key == "developer" and st.session_state.chosen_dev:
+                icon, lbl, desc = DEV_LABELS.get(st.session_state.chosen_dev, (emoji, name, desc))
+                emoji, name = icon, lbl
+
+            dot_class  = f"dot-{status}"
+            card_class = f"pipe-{status}"
+            icon_status = {"waiting":"○","running":"◉","done":"✓","rejected":"✗"}.get(status,"○")
+
+            st.markdown(f"""
+            <div class="pipe-card {card_class}">
+              <div class="pipe-dot {dot_class}"></div>
+              <div>
+                <div>{emoji} {name}</div>
+                <div style="font-size:10px;color:#333;margin-top:1px">{desc}</div>
+              </div>
+              <div style="margin-left:auto;font-size:16px">{icon_status}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("---")
+
+        if st.session_state.iteration > 1:
+            st.markdown(f"""
+            <div style="background:#1a0a0a;border:1px solid #7f1d1d;border-radius:8px;
+                        padding:10px;text-align:center;font-size:12px;color:#f87171">
+              🔄 QA rechazó — iteración {st.session_state.iteration}
+            </div>
+            """, unsafe_allow_html=True)
+
+        if st.session_state.finished:
+            files = list(st.session_state.code_files.keys())
+            if files:
+                st.markdown("---")
+                st.markdown("**📁 Archivos generados**")
+                for f in files:
+                    st.markdown(f"&nbsp;&nbsp;`{f}`")
 
 
-# ── Estado de sesion ─────────────────────────────────────────
+# ── Render de un evento de agente ─────────────────────────────
 
-def init_state():
-    defaults = {
-        "running":       False,
-        "finished":      False,
-        "statuses":      {k: "waiting" for k, *_ in AGENTS},
-        "messages_html": [],
-        "code_files":    {},
-        "chosen_dev":    "",
-        "qa_loops":      0,
-        "final_status":  "",
+def render_event(ev: dict):
+    node     = ev["node"]
+    content  = ev["content"]
+    approved = ev.get("approved", None)
+    iteration= ev.get("iteration", 1)
+    feedback = ev.get("feedback", "")
+
+    # Determinar estilo
+    if node == "qa":
+        style_key = "qa_ok" if approved else "qa_fail"
+    else:
+        style_key = node if node in MSG_STYLE else "developer_vanilla"
+    css = MSG_STYLE.get(style_key, "agent-dev")
+
+    # Info del agente
+    cfg = {
+        "po":               ("📋","Product Owner","Análisis de requisitos"),
+        "ux":               ("🎨","UX Designer","Especificaciones de diseño"),
+        "tech_lead":        ("🧠","Tech Lead","Decisión de stack tecnológico"),
+        "developer_vanilla":("💻","Dev Vanilla","HTML5 · CSS3 · JavaScript"),
+        "developer_react":  ("⚛️","Dev React","React 18 · TypeScript · Tailwind"),
+        "developer_nextjs": ("🔺","Dev Next.js","Next.js 14 · TypeScript · Tailwind"),
+        "qa":               ("🧪","QA Engineer","Revisión de calidad"),
+        "devops":           ("🚀","DevOps","Configuración de despliegue"),
     }
-    for k, v in defaults.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    emoji, name, role = cfg.get(node, ("🤖", node, ""))
+
+    # Badge
+    badge = ""
+    if node.startswith("developer") and iteration > 1:
+        badge = f'<span class="agent-badge badge-iter">iteración {iteration}</span>'
+    elif node == "qa":
+        if approved:
+            badge = f'<span class="agent-badge badge-ok">✓ APROBADO</span>'
+        else:
+            badge = f'<span class="agent-badge badge-fail">✗ RECHAZADO</span>'
+
+    # Cuerpo del mensaje — renderizar markdown limpio
+    body = content.strip()
+
+    st.markdown(f"""
+    <div class="agent-msg {css}">
+      <div class="agent-header">
+        <div style="font-size:22px">{emoji}</div>
+        <div>
+          <div class="agent-name">{name}</div>
+          <div class="agent-role">{role}</div>
+        </div>
+        {badge}
+      </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Contenido en markdown nativo de Streamlit (renderiza código, listas, etc.)
+    with st.container():
+        st.markdown(
+            f'<div class="agent-body">', unsafe_allow_html=True
+        )
+        st.markdown(body)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # Feedback de QA al Developer
+    if node == "qa" and not approved and feedback:
+        st.markdown(f"""
+        <div class="feedback-box">
+          <div class="feedback-title">⬇ ENVIANDO ESTE FEEDBACK AL DEVELOPER</div>
+          {feedback.replace(chr(10),'<br>')}
+        </div>
+        """, unsafe_allow_html=True)
+
+    # Conector visual
+    st.markdown("""
+    <div class="connector">
+      <div class="connector-line"></div>
+    </div>
+    """, unsafe_allow_html=True)
 
 
-def reset_state():
-    keys = ["running","finished","statuses","messages_html","code_files","chosen_dev","qa_loops","final_status"]
-    for k in keys:
-        if k in st.session_state:
-            del st.session_state[k]
-    init_state()
-
-
-# ── Mapeo: clave del chunk → clave del pipeline ──────────────
-
-def _pipeline_key(chunk_key: str) -> str:
-    if chunk_key.startswith("developer_"):
-        return "developer"
-    return chunk_key
-
-
-# ── Pagina principal ─────────────────────────────────────────
+# ── Main ──────────────────────────────────────────────────────
 
 def main():
-    init_state()
+    init()
+    render_sidebar()
 
     # Header
-    st.markdown('<div class="main-title">⚡ WebForge-Crew</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-title">Equipo de agentes IA para construir páginas web — streaming en tiempo real</div>', unsafe_allow_html=True)
-    st.markdown("<hr>", unsafe_allow_html=True)
+    st.markdown("""
+    <div class="title-wrap">
+      <div class="title-main">⚡ Web<span>Forge</span>-Crew</div>
+      <div class="title-sub">Equipo de agentes IA para construir páginas web · streaming en tiempo real</div>
+    </div>
+    """, unsafe_allow_html=True)
 
     # Formulario
-    col1, col2 = st.columns([1, 2])
-    with col1:
-        project_name = st.text_input("Nombre del proyecto", placeholder="Mi Tienda Online")
-    with col2:
-        user_request = st.text_area(
-            "Descripción del proyecto",
-            placeholder="Describe qué quieres construir, para quién, qué secciones necesitas...",
-            height=90,
-        )
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        project = st.text_input("Nombre del proyecto", placeholder="Mi Tienda Online",
+                                disabled=st.session_state.running)
+    with c2:
+        request = st.text_area("Describe tu proyecto",
+            placeholder="Qué quieres construir, para quién, qué secciones necesitas, qué estilo...",
+            height=80, disabled=st.session_state.running)
 
-    col_btn, col_reset, _ = st.columns([1, 1, 4])
-    with col_btn:
-        run_btn = st.button("⚡ Construir", type="primary", disabled=st.session_state.running)
-    with col_reset:
-        if st.button("↺ Reiniciar"):
-            reset_state()
-            st.rerun()
+    cb, cr, _ = st.columns([1, 1, 5])
+    with cb:
+        run = st.button("⚡ Construir", type="primary", disabled=st.session_state.running,
+                        use_container_width=True)
+    with cr:
+        if st.button("↺ Nuevo", use_container_width=True):
+            reset(); st.rerun()
 
-    st.markdown("<hr>", unsafe_allow_html=True)
+    st.markdown("---")
 
-    # Placeholders
-    pipeline_ph = st.empty()
-    chat_ph     = st.empty()
-    files_ph    = st.empty()
+    # Status bar
+    status_ph = st.empty()
+    chat_ph   = st.empty()
 
-    # Render inicial del pipeline
-    pipeline_ph.markdown(
-        render_pipeline(st.session_state.statuses, st.session_state.chosen_dev),
-        unsafe_allow_html=True,
-    )
+    def _refresh_status(label=""):
+        active = label or st.session_state.current_label
+        if active:
+            status_ph.markdown(f"""
+            <div class="status-bar">
+              Pipeline activo · <span class="status-active">{active}</span>
+            </div>""", unsafe_allow_html=True)
+        elif st.session_state.finished:
+            status_ph.markdown("""
+            <div class="status-bar" style="color:#10b981;border-color:#059669">
+              ✓ Pipeline completado exitosamente
+            </div>""", unsafe_allow_html=True)
 
-    # Render mensajes previos (si ya corrio)
-    if st.session_state.messages_html:
+    # Renderizar eventos previos
+    def _render_all_events():
         with chat_ph.container():
-            for html in st.session_state.messages_html:
-                st.markdown(html, unsafe_allow_html=True)
+            for ev in st.session_state.events:
+                render_event(ev)
+            if st.session_state.code_files and st.session_state.finished:
+                _render_files(st.session_state.code_files)
 
-    # Render archivos previos
-    if st.session_state.code_files and st.session_state.finished:
-        _render_files(files_ph, st.session_state.code_files)
+    if st.session_state.events:
+        _refresh_status()
+        _render_all_events()
 
-    # ── Ejecutar pipeline ─────────────────────────────────────
-    if run_btn and project_name and user_request:
-        reset_state()
+    # ── Ejecutar ──────────────────────────────────────────────
+    if run and project and request:
+        reset()
         st.session_state.running = True
+        _refresh_status("Iniciando...")
 
         from graph.workflow import build_graph, initial_state as make_state
-        graph = build_graph()
-        state = make_state(project_name.strip(), user_request.strip())
+        graph  = build_graph()
+        gstate = make_state(project.strip(), request.strip())
 
-        # Iterar el grafo con streaming
-        for chunk in graph.stream(state, stream_mode="updates"):
-            for node_key, node_output in chunk.items():
+        for chunk in graph.stream(gstate, stream_mode="updates"):
+            for node_key, node_out in chunk.items():
                 if node_key in ("__start__", "__end__"):
                     continue
 
-                pipeline_key = _pipeline_key(node_key)
-                chosen       = node_output.get("chosen_developer") or st.session_state.chosen_dev
-                if chosen:
-                    st.session_state.chosen_dev = chosen
+                # Clave del pipeline
+                pk = "developer" if node_key.startswith("developer_") else node_key
 
-                # Marcar nodos anteriores como done
-                order = [k for k, *_ in AGENTS]
-                if pipeline_key in order:
-                    idx = order.index(pipeline_key)
+                # Developer elegido
+                if cd := node_out.get("chosen_developer"):
+                    st.session_state.chosen_dev = cd
+                    # Actualizar label del developer en pipeline
+                    if cd in DEV_LABELS:
+                        icon, lbl, _ = DEV_LABELS[cd]
+                        for i, (k, e, n, d) in enumerate(PIPELINE):
+                            if k == "developer":
+                                PIPELINE[i] = ("developer", icon, lbl, d)
+
+                # Iteracion
+                if it := node_out.get("iteration"):
+                    st.session_state.iteration = it
+
+                # Actualizar statuses
+                order = [k for k,*_ in PIPELINE]
+                if pk in order:
+                    idx = order.index(pk)
                     for prev in order[:idx]:
                         if st.session_state.statuses[prev] == "running":
                             st.session_state.statuses[prev] = "done"
 
-                # Estado del nodo actual
-                qa_approved = node_output.get("qa_approved", None)
-                if pipeline_key == "qa":
-                    iteration = node_output.get("iteration", 1)
-                    if qa_approved is False:
-                        st.session_state.statuses["qa"] = "rejected"
+                qa_approved = node_out.get("qa_approved", None)
+                if pk == "qa":
+                    st.session_state.statuses["qa"] = "done" if qa_approved else "rejected"
+                    if not qa_approved:
                         st.session_state.statuses["developer"] = "waiting"
-                        st.session_state.qa_loops = iteration
-                    else:
-                        st.session_state.statuses["qa"] = "done"
                 else:
-                    st.session_state.statuses[pipeline_key] = "running"
+                    st.session_state.statuses[pk] = "running"
 
-                # Actualizar pipeline visual
-                pipeline_ph.markdown(
-                    render_pipeline(st.session_state.statuses, st.session_state.chosen_dev),
-                    unsafe_allow_html=True,
-                )
+                # Status label
+                label_map = {k: f"{e} {n}" for k,e,n,_ in PIPELINE}
+                st.session_state.current_label = label_map.get(pk, pk)
+                _refresh_status()
 
-                # Agregar burbuja del agente
-                messages = node_output.get("messages", [])
-                for msg in messages:
-                    content = msg.content if hasattr(msg, "content") else str(msg)
-                    # Limpiar el prefijo que el agente ya incluye
-                    clean = content.split("\n\n", 1)[-1] if "\n\n" in content else content
+                # Extraer contenido del mensaje
+                for msg in node_out.get("messages", []):
+                    raw = msg.content if hasattr(msg, "content") else str(msg)
+                    # Quitar el prefijo [emoji Nombre] que el agente añade
+                    content = raw.split("\n\n", 1)[-1] if "\n\n" in raw else raw
 
-                    # Elegir estilo
-                    css = BUBBLE_CLASS.get(node_key, "bubble-dev")
-                    if node_key == "qa" and qa_approved is False:
-                        css = "bubble-qa-fail"
+                    ev = dict(
+                        node=node_key,
+                        content=content,
+                        approved=qa_approved,
+                        iteration=st.session_state.iteration,
+                        feedback=node_out.get("feedback", "") if pk == "qa" else "",
+                    )
+                    st.session_state.events.append(ev)
 
-                    cfg = {
-                        "po":         ("📋", "Product Owner"),
-                        "ux":         ("🎨", "UX Designer"),
-                        "tech_lead":  ("🧠", "Tech Lead"),
-                        "developer_vanilla": ("💻", f"Developer Vanilla  →  iter {st.session_state.qa_loops or 1}"),
-                        "developer_react":   ("⚛️", f"Developer React  →  iter {st.session_state.qa_loops or 1}"),
-                        "developer_nextjs":  ("🔺", f"Developer Next.js  →  iter {st.session_state.qa_loops or 1}"),
-                        "qa":         ("🧪", "QA Engineer"),
-                        "devops":     ("🚀", "DevOps Engineer"),
-                    }
-                    icon, name = cfg.get(node_key, ("🤖", node_key))
-                    html = bubble(icon, name, clean, css)
-                    st.session_state.messages_html.append(html)
+                # Code files
+                if cf := node_out.get("code_files"):
+                    st.session_state.code_files = cf
 
-                # Render chat
-                with chat_ph.container():
-                    for html in st.session_state.messages_html:
-                        st.markdown(html, unsafe_allow_html=True)
-
-                # Actualizar archivos si el Developer entrego
-                code_files = node_output.get("code_files")
-                if code_files:
-                    st.session_state.code_files = code_files
-
-                # Marcar done al terminar
-                if pipeline_key == "devops":
+                # Marcar done
+                if pk == "devops":
                     for k in st.session_state.statuses:
                         st.session_state.statuses[k] = "done"
-                    pipeline_ph.markdown(
-                        render_pipeline(st.session_state.statuses, st.session_state.chosen_dev),
-                        unsafe_allow_html=True,
-                    )
-                elif qa_approved is not False:
-                    st.session_state.statuses[pipeline_key] = "done"
-                    pipeline_ph.markdown(
-                        render_pipeline(st.session_state.statuses, st.session_state.chosen_dev),
-                        unsafe_allow_html=True,
-                    )
+                elif qa_approved is not False and pk != "qa":
+                    st.session_state.statuses[pk] = "done"
+
+                _render_all_events()
 
         st.session_state.running  = False
         st.session_state.finished = True
-        _render_files(files_ph, st.session_state.code_files)
+        st.session_state.current_label = ""
+        _refresh_status()
+        _render_all_events()
 
 
-def _render_files(placeholder, code_files: dict):
-    """Muestra los archivos generados con syntax highlighting y boton de descarga."""
-    if not code_files:
-        return
-
-    EXT_LANG = {".html": "html", ".css": "css", ".js": "javascript",
-                ".ts": "typescript", ".tsx": "typescript", ".json": "json",
-                ".md": "markdown", ".toml": "toml", ".sh": "bash"}
-
-    with placeholder.container():
-        st.markdown("---")
-        st.markdown("### 📁 Archivos generados")
-
-        tabs = st.tabs(list(code_files.keys()))
-        for tab, (fname, content) in zip(tabs, code_files.items()):
-            with tab:
-                ext  = Path(fname).suffix.lower()
-                lang = EXT_LANG.get(ext, "text")
-                st.code(content, language=lang)
-                st.download_button(
-                    label=f"⬇ Descargar {fname}",
-                    data=content.encode("utf-8"),
-                    file_name=fname,
-                    mime="text/plain",
-                    key=f"dl_{fname}",
-                )
+def _render_files(code_files: dict):
+    EXT = {".html":"html",".css":"css",".js":"javascript",
+           ".ts":"typescript",".tsx":"typescript",".json":"json",
+           ".md":"markdown",".toml":"toml",".sh":"bash"}
+    st.markdown("---")
+    st.markdown("### 📁 Archivos generados")
+    tabs = st.tabs(list(code_files.keys()))
+    for tab, (fname, content) in zip(tabs, code_files.items()):
+        with tab:
+            lang = EXT.get(Path(fname).suffix.lower(), "text")
+            st.code(content, language=lang)
+            st.download_button(
+                f"⬇ Descargar {fname}", content.encode(),
+                file_name=fname, key=f"dl_{fname}",
+            )
 
 
 if __name__ == "__main__":
