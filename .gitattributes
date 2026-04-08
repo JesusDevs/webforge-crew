@@ -1,0 +1,10 @@
+# Normalizar line endings automaticamente
+* text=auto
+
+# Forzar LF en scripts y configs
+*.py    text eol=lf
+*.md    text eol=lf
+*.toml  text eol=lf
+*.env*  text eol=lf
+*.sh    text eol=lf
+*.bat   text eol=crlf

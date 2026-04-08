@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "charliermarsh.ruff",
+    "ms-python.debugpy",
+    "GitHub.copilot",
+    "saoudrizwan.claude-dev",
+    "streetsidesoftware.code-spell-checker-spanish"
+  ]
+}
